@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -21,6 +22,11 @@ h1 {{font-size:2.1rem !important; font-weight:700 !important; letter-spacing:-.0
 .tile {{background:{CARD}; border:1px solid #EADFD3; border-radius:14px; padding:14px 16px; color:{GREY}; font-size:.92rem}}
 .tile b {{display:block; font-size:2rem; font-weight:700; color:{INK}; letter-spacing:-.02em; line-height:1.3}}
 [class*="st-key-box"] {{background:{CARD}; border:1px solid #EADFD3; border-radius:14px; padding:18px}}
+.verdict {{background:#2A231E; border-radius:16px; padding:22px 26px; margin:6px 0 16px}}
+.verdict div, .verdict b {{color:#FBF6F0; font-family:'Figtree',system-ui,sans-serif}}
+.verdict b {{display:block; font-size:1.45rem; margin-bottom:6px}}
+.meter {{height:14px; border-radius:9px; background:#5A4C41; margin:14px 0 6px; overflow:hidden}}
+.meter i {{display:block; height:100%; width:70%; background:#FF8A4C}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -72,8 +78,7 @@ with st.sidebar:
     first, last = st.select_slider("Weeks (nights open in week 9)", list(range(1, 17)), value=(9, 16))
     group = st.selectbox("Experiment group", ["Everyone", "free_delivery", "control", "not assigned"])
 
-page = st.segmented_control("Page", ["Overview", "Cities and stores", "Experiment"], default="Overview",
-                            label_visibility="collapsed") or "Overview"
+page = st.radio("Page", ["Overview", "Cities and stores", "Experiment", "Bonus"], horizontal=True, label_visibility="collapsed")
 view = data[data.week.between(first, last)]
 if cities:
     view = view[view.city.isin(cities)]
@@ -93,6 +98,10 @@ if page == "Overview":
              "Midnight to 4 AM, for the filters you have picked. Is the habit worth the cost?")
     else:
         hero(f"Every order here earns {money(view.margin.mean())}", "No night orders in this selection.")
+    st.markdown('<div class="verdict"><b>Verdict: stop free delivery. Keep nights on trial, not on trust.</b>'
+                '<div>Trial Bengaluru and Mumbai with the fee back on. Pause or merge night stores in Hyderabad and Gurugram.</div>'
+                '<div class="meter"><i></i></div><div>A night store gets about 33 orders a night. It needs 47 to break even. '
+                '(All launch weeks, not filtered.)</div></div>', unsafe_allow_html=True)
     w = view.groupby("week")
     repeat = (view.customer.value_counts() >= 2).mean()
     tiles([("Orders", f"{len(view):,}", spark(w.size())), ("GMV", f"₹{view.gmv.sum() / 1e7:.2f} cr", spark(w.gmv.sum())),
@@ -132,7 +141,7 @@ elif page == "Cities and stores":
             tiles([("Orders each store needs per night to break even", f"{cost / earns:.0f}", ""),
                    ("Orders each store gets now, all cities", "33", "")])
 
-else:
+elif page == "Experiment":
     hero("Free delivery worked, then wore off", "All eight launch weeks. The filters don’t change this page.")
     tiles([("Lift in night orders per user", "+14.85%", ""), ("Night margin per user, free delivery (before store cost)", "₹27.82", ""),
            ("Night margin per user without it (before store cost)", "₹40.30", "")])
@@ -145,3 +154,33 @@ else:
                         line=dict(color=colour, width=2.5, dash=dash), hovertemplate="%{y:.3f}")
     draw("lift", fig, "Night orders per assigned user: the gap closes by week 8")
     hero("Verdict: stop free delivery", "Keep Bengaluru and Mumbai on trial. Pause or merge night stores in Hyderabad and Gurugram.")
+
+else:
+    hero("Beyond the brief", "Two extra checks on all the data. The filters don’t change this page.")
+    d = data.assign(night=data.hour < 4, after=data.week >= 9)
+    owls = set(d[d.night & d.after].customer)
+    day = d[~d.night]
+    counts = day.groupby(["customer", "after"]).size().unstack(fill_value=0)
+    counts = counts.reindex(d.customer.unique(), fill_value=0)
+    avg = counts.groupby(counts.index.isin(owls)).mean() / 8  # day orders per user per week
+    change = 100 * (avg[True] / avg[False] - 1)
+    st.subheader("Do night users also order more in the day?")
+    tiles([("Night users: change in weekly day orders", f"{change[True]:+.1f}%", ""),
+           ("Everyone else: change in weekly day orders", f"{change[False]:+.1f}%", ""),
+           ("Difference", f"{change[True] - change[False]:+.1f} points", "")])
+    st.caption("Answer: no sign of it. This compares users who chose to order at night with those who didn’t, so it shows a link, not proof of cause.")
+
+    weekly = d[d.night & d.after].groupby("week").size()
+    weekly.index = weekly.index - 8
+    slope, start = np.polyfit(weekly.index, weekly.values, 1)
+    spread = 1.96 * np.std(weekly.values - (slope * weekly.index + start), ddof=2)
+    ahead = np.arange(9, 13)
+    guess = slope * ahead + start
+    fig = go.Figure()
+    fig.add_scatter(x=ahead, y=guess + spread, mode="lines", line_width=0, showlegend=False, hoverinfo="skip")
+    fig.add_scatter(x=ahead, y=guess - spread, mode="lines", line_width=0, fill="tonexty", fillcolor="rgba(217,83,30,.15)", name="Likely range")
+    fig.add_scatter(x=weekly.index, y=weekly, name="Actual", line=dict(color=INK, width=2.5))
+    fig.add_scatter(x=ahead, y=guess, name="Forecast", line=dict(color=ORANGE, width=2.5, dash="dash"))
+    fig.update_xaxes(title="Week since launch")
+    draw("forecast", fig, "Night orders: next four weeks")
+    st.caption("A straight-line trend on eight weeks of data. The range is rough, and an end to free delivery or a holiday would break it.")
