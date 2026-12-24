@@ -4,26 +4,23 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-GOLD, CORAL, MINT, LILAC, CARD, INK = "#FFC33C", "#FF5C7A", "#2FE3B0", "#A99BFF", "#211B54", "#FFFFFF"
+ORANGE, RED, TEAL, GREY, CARD, INK = "#D9531E", "#C4364B", "#0F8B7E", "#8A8178", "#FFFDFA", "#2A231E"
 
 st.set_page_config(page_title="Zippto Night Owl", layout="wide")
 st.markdown(f"""<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;800&display=swap');
-.stApp {{background:linear-gradient(180deg,#2A1E6B 0,#130F36 520px)}}
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap');
+.stApp {{background:linear-gradient(140deg,#F9D5C4,#F4BFAE 55%,#F6CDB0)}}
 header[data-testid="stHeader"] {{background:transparent}}
-.block-container {{max-width:1250px; padding-top:2.5rem}}
-[data-testid="stSidebar"] {{background:#0E0B2A}}
-.stApp p, .stApp label, .hero, .tile {{font-family:'DM Sans',sans-serif !important; font-size:1.05rem}}
-.hero {{position:relative; border-radius:28px; padding:34px 38px; margin-bottom:18px; overflow:hidden;
-  background:radial-gradient(circle at 88% 30%, #FFE29A 0 52px, rgba(255,210,90,.25) 54px 90px, transparent 92px),
-  radial-gradient(#ffffff99 1px, transparent 1.6px) 0 0/47px 41px, linear-gradient(120deg,#4B2FC9,#1B1550)}}
-.hero h2 {{font:800 clamp(1.7rem,3.6vw,3rem)/1.2 'Sora',sans-serif; color:white; max-width:78%; margin:0; padding:0}}
-.hero h2 em {{font-style:normal; color:{GOLD}}}
-.hero p {{color:#D9D4FF; margin:14px 0 0; max-width:70%}}
-.tiles {{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-bottom:18px}}
-.tile {{border-radius:22px; padding:20px 24px; background:{CARD}; color:#C9C3F5; border-top:6px solid var(--c)}}
-.tile b {{display:block; font:800 2.2rem 'Sora',sans-serif; color:var(--c); margin-top:6px}}
-[class*="st-key-box"] {{background:{CARD}; border-radius:24px; padding:22px}}
+.block-container {{max-width:1150px; background:#FBF6F0; border-radius:22px; padding:2.2rem 2.4rem; margin:2.5rem auto;
+  box-shadow:0 24px 60px rgba(120,60,30,.18)}}
+[data-testid="stSidebar"] {{background:#F5EDE4; border-right:1px solid #E8DCCF}}
+.stApp p, .stApp label, .stApp button, h1, h2, h3, .tile, .brand {{font-family:'Figtree',system-ui,sans-serif !important}}
+h1 {{font-size:2.1rem !important; font-weight:700 !important; letter-spacing:-.02em; padding-bottom:0 !important}}
+.brand {{font-weight:700; font-size:1.3rem; color:{INK}}}
+.tiles {{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin:8px 0 16px}}
+.tile {{background:{CARD}; border:1px solid #EADFD3; border-radius:14px; padding:14px 16px; color:{GREY}; font-size:.92rem}}
+.tile b {{display:block; font-size:2rem; font-weight:700; color:{INK}; letter-spacing:-.02em; line-height:1.3}}
+[class*="st-key-box"] {{background:{CARD}; border:1px solid #EADFD3; border-radius:14px; padding:18px}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -37,39 +34,46 @@ def money(x):
 
 
 def hero(title, note):
-    st.markdown(f'<div class="hero"><h2>{title}</h2><p>{note}</p></div>', unsafe_allow_html=True)
+    st.title(title)
+    st.caption(note)
+
+
+def spark(v):
+    lo, span = v.min(), (v.max() - v.min()) or 1
+    pts = " ".join(f"{i * 100 / max(len(v) - 1, 1):.1f},{26 - 22 * (x - lo) / span:.1f}" for i, x in enumerate(v))
+    return (f'<svg width="100%" height="34" viewBox="0 0 100 30" preserveAspectRatio="none">'
+            f'<polygon points="0,30 {pts} 100,30" fill="#D9531E18"/><polyline points="{pts}" fill="none" '
+            f'stroke="#D9531E" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>')
 
 
 def tiles(items):
     st.markdown('<div class="tiles">' + "".join(
-        f'<div class="tile" style="--c:{c}">{n}<b>{v}</b></div>' for n, v, c in items) + "</div>", unsafe_allow_html=True)
+        f'<div class="tile">{n}<b>{v}</b>{extra if isinstance(extra, str) and extra.startswith("<svg") else ""}</div>'
+        for n, v, extra in items) + "</div>", unsafe_allow_html=True)
 
 
-def draw(key, fig, title, height=420):
+def draw(key, fig, title, height=380):
     with st.container(key=f"box_{key}"):
         st.markdown(f"**{title}**")
         fig.update_layout(height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                          font=dict(family="DM Sans", size=15, color=INK), margin=dict(l=20, r=20, t=30, b=20))
-        fig.update_xaxes(showgrid=False, automargin=True)
-        fig.update_yaxes(showgrid=False, showticklabels=False, zerolinecolor="#8B82D6", zerolinewidth=2, automargin=True)
+                          font=dict(family="Figtree, sans-serif", size=13, color=INK), margin=dict(l=10, r=10, t=36, b=10),
+                          legend=dict(orientation="h", y=1.12, x=1, xanchor="right"), hovermode="x unified")
+        fig.update_xaxes(showgrid=False, zeroline=False, automargin=True, linecolor="#D9CDBF")
+        fig.update_yaxes(gridcolor="#EFE6DC", zeroline=False, automargin=True)
         st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": False})
-
-
-def bars(x, y, colours, labels, **extra):
-    return go.Bar(x=x, y=y, text=labels, textposition="outside", cliponaxis=False,
-                  marker=dict(color=colours, cornerradius=10), **extra)
 
 
 data = load()
 with st.sidebar:
-    st.markdown("## 🦉 Night Owl")
-    page = st.radio("Page", ["Overview", "Cities and stores", "Experiment"])
+    st.markdown('<div class="brand">🦉 night owl</div>', unsafe_allow_html=True)
     cities = st.multiselect("City", sorted(data.city.unique()), placeholder="All cities")
     bands = {"12–4 AM": range(0, 4), "4 AM–12 PM": range(4, 12), "12–6 PM": range(12, 18), "6 PM–12 AM": range(18, 24)}
     picked = st.multiselect("Hour band", list(bands), placeholder="All day")
     first, last = st.select_slider("Weeks (nights open in week 9)", list(range(1, 17)), value=(9, 16))
     group = st.selectbox("Experiment group", ["Everyone", "free_delivery", "control", "not assigned"])
 
+page = st.segmented_control("Page", ["Overview", "Cities and stores", "Experiment"], default="Overview",
+                            label_visibility="collapsed") or "Overview"
 view = data[data.week.between(first, last)]
 if cities:
     view = view[view.city.isin(cities)]
@@ -85,45 +89,59 @@ night = view[view.hour < 4]
 if page == "Overview":
     if len(night):
         m = night.margin.mean()
-        hero(f"Every night order {'loses' if m < 0 else 'earns'} <em>{money(abs(m))}</em>",
+        hero(f"Every night order {'loses' if m < 0 else 'earns'} {money(abs(m))}",
              "Midnight to 4 AM, for the filters you have picked. Is the habit worth the cost?")
     else:
-        hero(f"Every order here earns <em>{money(view.margin.mean())}</em>", "No night orders in this selection.")
+        hero(f"Every order here earns {money(view.margin.mean())}", "No night orders in this selection.")
+    w = view.groupby("week")
     repeat = (view.customer.value_counts() >= 2).mean()
-    tiles([("Orders", f"{len(view):,}", LILAC), ("GMV", f"₹{view.gmv.sum() / 1e7:.2f} cr", GOLD),
-           ("Average order", f"₹{view.gmv.mean():.0f}", MINT), ("Margin per order", money(view.margin.mean()), CORAL if view.margin.mean() < 0 else MINT),
-           ("Repeat rate", f"{repeat:.1%}", LILAC), ("On time", f"{view.on_time.mean():.1%}", MINT)])
-    h = view.groupby("hour").margin.mean()
-    names = [f"{(i % 12) or 12}{'a' if i < 12 else 'p'}" for i in h.index]
-    fig = go.Figure(bars(names, h, [CORAL if v < 0 else MINT for v in h], [f"{v:.0f}" for v in h]))
-    draw("hours", fig, "Money made per order (₹), hour by hour. Red hours lose money; hours with no orders are not shown.")
+    tiles([("Orders", f"{len(view):,}", spark(w.size())), ("GMV", f"₹{view.gmv.sum() / 1e7:.2f} cr", spark(w.gmv.sum())),
+           ("Average order", f"₹{view.gmv.mean():.0f}", spark(w.gmv.mean())),
+           ("Margin per order", money(view.margin.mean()), spark(w.margin.mean())),
+           ("Repeat rate", f"{repeat:.1%}", spark(w.customer.apply(lambda c: (c.value_counts() >= 2).mean()))),
+           ("On time", f"{view.on_time.mean():.1%}", spark(w.on_time.mean()))])
+    h = view.groupby("hour").margin.mean().reindex(range(24))
+    fig = go.Figure()
+    fig.add_scatter(x=h.index, y=h, name="Margin per order", mode="lines+markers",
+                    line=dict(color=ORANGE, width=2.5),
+                    marker=dict(size=7, color=[RED if v < 0 else ORANGE for v in h]), hovertemplate="₹%{y:.2f}")
+    fig.add_hline(y=0, line=dict(color=TEAL, width=1.5, dash="dash"), annotation_text="Break-even")
+    fig.add_vrect(x0=-.4, x1=3.5, fillcolor=RED, opacity=.08, line_width=0, annotation_text="Night", annotation_position="top left")
+    fig.update_xaxes(tickvals=list(range(0, 24, 3)), ticktext=["12 AM", "3 AM", "6 AM", "9 AM", "12 PM", "3 PM", "6 PM", "9 PM"])
+    fig.update_yaxes(tickprefix="₹")
+    draw("hours", fig, "Margin per order through the day")
 
 elif page == "Cities and stores":
     if night.empty:
         st.info("Pick an hour band that includes 12–4 AM to compare night stores.")
         st.stop()
     by_city = night.groupby("city").margin.mean().sort_values()
-    hero(f"<em>{by_city.index[0]}</em> has the weakest nights", "Night margin per order, after rider, packaging and store cost.")
-    tiles([(c, money(v), CORAL if v < 0 else MINT) for c, v in by_city.items()])
+    hero(f"{by_city.index[0]} has the weakest nights", "Night margin per order, after rider, packaging and store cost.")
+    tiles([(c, money(v), "") for c, v in by_city.items()])
     city = st.selectbox("Open a city", list(by_city.index))
     s = night[night.city == city].groupby("store_id").margin.mean().sort_values()
-    draw("stores", go.Figure(bars(s.index.astype(str), s, [CORAL if v < 0 else MINT for v in s], [money(v) for v in s])),
-         f"Night stores in {city}: margin per order", 380)
+    fig = go.Figure(go.Bar(y=s.index.astype(str), x=s, orientation="h", width=.45, text=[money(v) for v in s],
+                           textposition="outside", cliponaxis=False, marker=dict(color=RED if s.mean() < 0 else TEAL, cornerradius=6)))
+    fig.update_xaxes(range=[min(s.min() * 1.35, -5), max(s.max() * 1.35, 5)], tickprefix="₹")
+    draw("stores", fig, f"Night margin per order, stores in {city}", 90 + 55 * len(s))
     opened = night[night.week >= 9]
     if len(opened):
         earns = (opened.margin + opened.store_cost).mean()
         cost = st.slider("Cost to run one store for a night (₹)", 500, 3000, 2300, 100)
         if earns > 0:
-            tiles([("Orders each store needs per night to break even", f"{cost / earns:.0f}", GOLD),
-                   ("Orders each store gets now, all cities", "33", LILAC)])
+            tiles([("Orders each store needs per night to break even", f"{cost / earns:.0f}", ""),
+                   ("Orders each store gets now, all cities", "33", "")])
 
 else:
-    hero("Free delivery worked, then <em>wore off</em>", "All eight launch weeks. The filters don’t change this page.")
-    tiles([("Lift in night orders per user", "+14.85%", MINT), ("Night margin per user with free delivery", "₹27.82", CORAL),
-           ("Night margin per user without it", "₹40.30", MINT)])
+    hero("Free delivery worked, then wore off", "All eight launch weeks. The filters don’t change this page.")
+    tiles([("Lift in night orders per user", "+14.85%", ""), ("Night margin per user, free delivery (before store cost)", "₹27.82", ""),
+           ("Night margin per user without it (before store cost)", "₹40.30", "")])
     test = data[(data.week >= 9) & (data.hour < 4) & (data.group != "not assigned")]
     counts = pd.crosstab(test.week - 8, test.group)
-    lift = (100 * ((counts.free_delivery / 21098) / (counts.control / 20902) - 1)).round() + 0  # users per group
-    fig = go.Figure(bars([f"Week {w}" for w in lift.index], lift, GOLD, [f"{v:.0f}%" for v in lift]))
-    draw("lift", fig, "Extra night orders from free delivery, week by week")
-    hero("Verdict: <em>stop free delivery</em>", "Keep Bengaluru and Mumbai on trial. Pause or merge night stores in Hyderabad and Gurugram.")
+    fig = go.Figure()
+    for col, name, size, colour, dash in [("free_delivery", "Free delivery", 21098, ORANGE, "solid"),
+                                          ("control", "Control", 20902, GREY, "dot")]:  # users per group
+        fig.add_scatter(x=[f"Week {w}" for w in counts.index], y=counts[col] / size, name=name, mode="lines+markers",
+                        line=dict(color=colour, width=2.5, dash=dash), hovertemplate="%{y:.3f}")
+    draw("lift", fig, "Night orders per assigned user: the gap closes by week 8")
+    hero("Verdict: stop free delivery", "Keep Bengaluru and Mumbai on trial. Pause or merge night stores in Hyderabad and Gurugram.")
