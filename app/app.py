@@ -154,19 +154,39 @@ if page == "Overview":
             receipt(day, "Day order")
 
 elif page == "Cities and stores":
-    with st.container(key="box_heat"):
-        grid = view.pivot_table(index="city", columns="hour", values="margin", aggfunc="mean")
-        draw(go.Figure(go.Heatmap(z=grid.values, x=grid.columns, y=grid.index, zmid=0,
-                                  colorscale=[[0, ROSE], [0.5, CARD], [1, MINT]])),
-             "Where the money goes: city by hour (₹ per order)")
-    with st.container(key="box_stores"):
-        city = st.selectbox("Open a city", sorted(view.city.unique()))
-        stores = view[view.city == city].assign(period=lambda d: (d.hour < 4).map({True: "Night", False: "Day"}))
+    v = view.assign(period=(view.hour < 4).map({True: "Night", False: "Day"}))
+    by_city = v.pivot_table(index="city", columns="period", values="margin", aggfunc="mean")
+    main_col = "Night" if "Night" in by_city else "Day"
+    by_city = by_city.sort_values(main_col)
+
+    st.markdown('<div class="cards">' + "".join(
+        f'<div class="card"><small>{city}</small><b style="color:{ROSE if r[main_col] < 0 else MINT}">'
+        f'{money(r[main_col])}</b><small>per {main_col.lower()} order</small></div>'
+        for city, r in by_city.iterrows()) + "</div>", unsafe_allow_html=True)
+
+    with st.container(key="box_city"):
         fig = go.Figure()
-        for period, colour in [("Night", GOLD), ("Day", VIOLET)]:
-            m = stores[stores.period == period].groupby("store_id").margin.mean()
-            fig.add_bar(x=m.index.astype(str), y=m, name=period, marker=dict(color=colour, cornerradius=8))
-        draw(fig, f"Margin per order at each store in {city} (₹)")
+        for period, colour in [("Night", BLUE), ("Day", PINK)]:
+            if period in by_city:
+                fig.add_bar(x=by_city.index, y=by_city[period], name=period, text=[money(x) for x in by_city[period]],
+                            textposition="outside", cliponaxis=False, marker=dict(color=colour, cornerradius=6))
+        fig.update_yaxes(gridcolor="#182038", tickprefix="₹", zerolinecolor="#8791B3")
+        fig.update_layout(bargap=.35, legend=dict(orientation="h", y=-.15))
+        draw(fig, "Margin per order by city", 400)
+
+    with st.container(key="box_stores"):
+        city = st.selectbox("See the stores in", list(by_city.index))
+        rows = v[v.city == city]
+        t = rows.pivot_table(index="store_id", columns="period", values="margin", aggfunc="mean")
+        if "Night" in t:
+            t = t.sort_values("Night")
+            t.insert(0, "Status", ["Losing at night" if x < 0 else "Earning at night" if x > 0 else "No night orders" for x in t.Night])
+            t.insert(1, "Night orders", rows[rows.period == "Night"].groupby("store_id").size())
+        for c in ["Night", "Day"]:
+            if c in t:
+                t[c] = t[c].map(lambda x: money(x) if pd.notna(x) else "–")
+        t.index.name = "Store"
+        st.dataframe(t.rename(columns={"Night": "Night margin / order", "Day": "Day margin / order"}), width="stretch")
     opened = night[night.week >= 9]
     if len(opened):
         earns = (opened.margin + opened.store_cost).mean()
