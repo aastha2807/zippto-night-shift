@@ -76,7 +76,7 @@ with st.sidebar:
     bands = {"12–4 AM": range(0, 4), "4 AM–12 PM": range(4, 12), "12–6 PM": range(12, 18), "6 PM–12 AM": range(18, 24)}
     picked = st.multiselect("Hour band", list(bands), placeholder="All day")
     first, last = st.select_slider("Weeks (nights open in week 9)", list(range(1, 17)), value=(9, 16))
-    group = st.selectbox("Experiment group", ["Everyone", "free_delivery", "control", "not assigned"])
+    group = st.selectbox("Experiment group (control = paid delivery)", ["Everyone", "free_delivery", "control", "not assigned"])
 
 page = st.radio("Page", ["Overview", "Cities and stores", "Experiment", "Bonus"], horizontal=True, label_visibility="collapsed")
 view = data[data.week.between(first, last)]
@@ -103,36 +103,42 @@ if page == "Overview":
                 '<div class="meter"><i></i></div><div>A night store gets about 33 orders a night. It needs 47 to break even. '
                 '(All launch weeks, not filtered.)</div></div>', unsafe_allow_html=True)
     w = view.groupby("week")
+    st.markdown("**Everything you have filtered, day and night together**")
+    st.caption("The headline is night only. Unless you pick only night hours, these cards include day orders, which make money, so the profit here is higher. "
+               "Profit means what Zippto keeps after rider, packaging and night store costs (also called margin). "
+               "Each small line shows how the number changed week by week.")
     repeat = (view.customer.value_counts() >= 2).mean()
-    tiles([("Orders", f"{len(view):,}", spark(w.size())), ("GMV", f"₹{view.gmv.sum() / 1e7:.2f} cr", spark(w.gmv.sum())),
-           ("Average order", f"₹{view.gmv.mean():.0f}", spark(w.gmv.mean())),
-           ("Margin per order", money(view.margin.mean()), spark(w.margin.mean())),
-           ("Repeat rate", f"{repeat:.1%}", spark(w.customer.apply(lambda c: (c.value_counts() >= 2).mean()))),
-           ("On time", f"{view.on_time.mean():.1%}", spark(w.on_time.mean()))])
+    tiles([("Orders", f"{len(view):,}", spark(w.size())), ("Total sales (GMV)", f"₹{view.gmv.sum() / 1e7:.2f} cr", spark(w.gmv.sum())),
+           ("Average order value", f"₹{view.gmv.mean():.0f}", spark(w.gmv.mean())),
+           ("Profit per order", money(view.margin.mean()), spark(w.margin.mean())),
+           ("Customers who ordered 2+ times", f"{repeat:.1%}", spark(w.customer.apply(lambda c: (c.value_counts() >= 2).mean()))),
+           ("Delivered on time", f"{view.on_time.mean():.1%}", spark(w.on_time.mean()))])
     h = view.groupby("hour").margin.mean().reindex(range(24))
     fig = go.Figure()
-    fig.add_scatter(x=h.index, y=h, name="Margin per order", mode="lines+markers",
+    fig.add_scatter(x=h.index, y=h, name="Profit per order", mode="lines+markers",
                     line=dict(color=ORANGE, width=2.5),
                     marker=dict(size=7, color=[RED if v < 0 else ORANGE for v in h]), hovertemplate="₹%{y:.2f}")
     fig.add_hline(y=0, line=dict(color=TEAL, width=1.5, dash="dash"), annotation_text="Break-even")
     fig.add_vrect(x0=-.4, x1=3.5, fillcolor=RED, opacity=.08, line_width=0, annotation_text="Night", annotation_position="top left")
     fig.update_xaxes(tickvals=list(range(0, 24, 3)), ticktext=["12 AM", "3 AM", "6 AM", "9 AM", "12 PM", "3 PM", "6 PM", "9 PM"])
     fig.update_yaxes(tickprefix="₹")
-    draw("hours", fig, "Margin per order through the day")
+    draw("hours", fig, "Profit per order, hour by hour")
+    st.caption("How to read: above the dashed line Zippto makes money on an order, below it Zippto loses money. "
+               "The gap at 4 and 5 AM is because the data has no orders in those hours.")
 
 elif page == "Cities and stores":
     if night.empty:
         st.info("Pick an hour band that includes 12–4 AM to compare night stores.")
         st.stop()
     by_city = night.groupby("city").margin.mean().sort_values()
-    hero(f"{by_city.index[0]} has the weakest nights", "Night margin per order, after rider, packaging and store cost.")
+    hero(f"{by_city.index[0]} has the weakest nights", "What Zippto keeps on one night order after rider, packaging and store cost. A minus sign means a loss.")
     tiles([(c, money(v), "") for c, v in by_city.items()])
     city = st.selectbox("Open a city", list(by_city.index))
     s = night[night.city == city].groupby("store_id").margin.mean().sort_values()
     fig = go.Figure(go.Bar(y=s.index.astype(str), x=s, orientation="h", width=.45, text=[money(v) for v in s],
                            textposition="outside", cliponaxis=False, marker=dict(color=RED if s.mean() < 0 else TEAL, cornerradius=6)))
     fig.update_xaxes(range=[min(s.min() * 1.35, -5), max(s.max() * 1.35, 5)], tickprefix="₹")
-    draw("stores", fig, f"Night margin per order, stores in {city}", 90 + 55 * len(s))
+    draw("stores", fig, f"Profit per night order, stores in {city}", 90 + 55 * len(s))
     opened = night[night.week >= 9]
     if len(opened):
         earns = (opened.margin + opened.store_cost).mean()
@@ -143,16 +149,18 @@ elif page == "Cities and stores":
 
 elif page == "Experiment":
     hero("Free delivery worked, then wore off", "All eight launch weeks. The filters don’t change this page.")
-    tiles([("Lift in night orders per user", "+14.85%", ""), ("Night margin per user, free delivery (before store cost)", "₹27.82", ""),
-           ("Night margin per user without it (before store cost)", "₹40.30", "")])
+    tiles([("Extra night orders with free delivery", "+14.85%", ""), ("Night profit per user with free delivery (before store cost)", "₹27.82", ""),
+           ("Night profit per user when they paid for delivery (before store cost)", "₹40.30", "")])
     test = data[(data.week >= 9) & (data.hour < 4) & (data.group != "not assigned")]
     counts = pd.crosstab(test.week - 8, test.group)
     fig = go.Figure()
     for col, name, size, colour, dash in [("free_delivery", "Free delivery", 21098, ORANGE, "solid"),
-                                          ("control", "Control", 20902, GREY, "dot")]:  # users per group
+                                          ("control", "Paid delivery", 20902, GREY, "dot")]:  # users per group
         fig.add_scatter(x=[f"Week {w}" for w in counts.index], y=counts[col] / size, name=name, mode="lines+markers",
                         line=dict(color=colour, width=2.5, dash=dash), hovertemplate="%{y:.3f}")
-    draw("lift", fig, "Night orders per assigned user: the gap closes by week 8")
+    draw("lift", fig, "Night orders per user: the gap closes by week 8")
+    st.caption("How to read: users were split at random. Half got free delivery, half paid as usual (the control group). "
+               "The space between the two lines is the effect of free delivery.")
     hero("Verdict: stop free delivery", "Keep Bengaluru and Mumbai on trial. Pause or merge night stores in Hyderabad and Gurugram.")
 
 else:
@@ -167,8 +175,8 @@ else:
     st.subheader("Do night users also order more in the day?")
     tiles([("Night users: change in weekly day orders", f"{change[True]:+.1f}%", ""),
            ("Everyone else: change in weekly day orders", f"{change[False]:+.1f}%", ""),
-           ("Difference", f"{change[True] - change[False]:+.1f} points", "")])
-    st.caption("Answer: no sign of it. This compares users who chose to order at night with those who didn’t, so it shows a link, not proof of cause.")
+           ("Do night users order more in the day?", "No", "")])
+    st.caption("Day orders barely moved for either group after launch. This compares users who chose to order at night with those who didn’t, so it shows a link, not proof of cause.")
 
     weekly = d[d.night & d.after].groupby("week").size()
     weekly.index = weekly.index - 8
@@ -182,5 +190,6 @@ else:
     fig.add_scatter(x=weekly.index, y=weekly, name="Actual", line=dict(color=INK, width=2.5))
     fig.add_scatter(x=ahead, y=guess, name="Forecast", line=dict(color=ORANGE, width=2.5, dash="dash"))
     fig.update_xaxes(title="Week since launch")
-    draw("forecast", fig, "Night orders: next four weeks")
+    draw("forecast", fig, "Night orders per week: the next four weeks")
+    st.caption("How to read: the solid line is what happened, the dashed line is the estimate, and the shaded area is where it could reasonably land.")
     st.caption("A straight-line trend on eight weeks of data. The range is rough, and an end to free delivery or a holiday would break it.")
