@@ -53,3 +53,9 @@ week = (night.created_ist - pd.Timestamp("2026-09-28")).dt.days // 7 + 1
 weekly = pd.crosstab(week.rename("week"), group) / sizes
 weekly["lift_pct"] = 100 * (weekly.free_delivery / weekly.control - 1)
 print(weekly.round(4).to_string())
+
+print("\nCity mix by group (another balance check)")
+city = users.merge(pd.read_csv("data/customers.csv"), on="customer_id")
+mix = pd.crosstab(city.city, city.experiment_group)
+print((mix / mix.sum()).round(4).to_string())
+print("chi-square p =", round(stats.chi2_contingency(mix).pvalue, 4))

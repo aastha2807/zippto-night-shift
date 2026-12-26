@@ -193,3 +193,28 @@ else:
     draw("forecast", fig, "Night orders per week: the next four weeks")
     st.caption("How to read: the solid line is what happened, the dashed line is the estimate, and the shaded area is where it could reasonably land.")
     st.caption("A straight-line trend on eight weeks of data. The range is rough, and an end to free delivery or a holiday would break it.")
+
+    st.subheader("Ask the data")
+    st.caption("A simple keyword search over the numbers, not an AI model. Try: night profit in Mumbai, or day orders in Hyderabad. Covers the launch weeks.")
+    q = st.text_input("Your question").lower()
+    if q:
+        metrics = {"profit": ("Profit per order", lambda x: money(x.margin.mean())), "margin": ("Profit per order", lambda x: money(x.margin.mean())),
+                   "average": ("Average order value", lambda x: money(x.gmv.mean())), "sales": ("Total sales", lambda x: money(x.gmv.sum())),
+                   "on time": ("Delivered on time", lambda x: f"{x.on_time.mean():.1%}"), "order": ("Orders", lambda x: f"{len(x):,}")}
+        found = next((v for k, v in metrics.items() if k in q), None)
+        if not found:
+            st.info("I can answer about profit, average order, sales, on time or orders.")
+        else:
+            x, scope = data[data.week >= 9], []
+            for c in data.city.unique():
+                if c.lower() in q:
+                    x = x[x.city == c]
+                    scope.append(c)
+            if "night" in q:
+                x, scope = x[x.hour < 4], scope + ["night"]
+            elif "day" in q:
+                x, scope = x[x.hour >= 4], scope + ["day"]
+            if len(scope) and len(x):
+                st.success(f"{found[0]} ({', '.join(scope)}): {found[1](x)}")
+            else:
+                st.success(f"{found[0]} (all cities, all hours): {found[1](x)}")
