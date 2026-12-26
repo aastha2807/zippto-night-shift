@@ -4,6 +4,8 @@
 
 [**Live dashboard**](https://zippto-night-shift.streamlit.app) · [**Report**](https://docs.google.com/document/d/13u8tBqidxdWzo9qw_W8D0QDN11ZUsYCl3op0LcA1AWo/edit?usp=sharing) · [PDF](report/zippto_report.pdf)
 
+The dashboard sleeps when idle. If you see a wake-up screen, give it a minute or two.
+
 ## The verdict
 
 > **Stop free night delivery. Keep nights on trial in Bengaluru and Mumbai. Pause or merge night stores in Hyderabad and Gurugram.**
